@@ -4,7 +4,17 @@
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
 <title>업비트 대시보드</title>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/lightweight-charts/4.1.3/lightweight-charts.standalone.production.js"></script>
+<script>
+function loadScript(src) {
+  return new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = src;
+    s.onload = resolve;
+    s.onerror = reject;
+    document.head.appendChild(s);
+  });
+}
+</script>
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 :root{
@@ -31,9 +41,9 @@ body{background:var(--bg);color:var(--text);font-family:var(--font);font-size:12
 
 /* LAYOUT */
 .main{display:flex;flex:1;overflow:hidden;gap:1px;background:var(--border);}
-.col-left{width:200px;flex-shrink:0;display:flex;flex-direction:column;gap:1px;background:var(--border);}
+.col-left{width:160px;flex-shrink:0;display:flex;flex-direction:column;background:var(--surface);}
 .col-center{flex:1;display:flex;flex-direction:column;gap:1px;background:var(--border);overflow:hidden;}
-.col-right{width:180px;flex-shrink:0;display:flex;flex-direction:column;background:var(--surface);}
+.col-right{width:200px;flex-shrink:0;display:flex;flex-direction:column;gap:1px;background:var(--border);}
 .panel{background:var(--surface);overflow:hidden;display:flex;flex-direction:column;}
 .panel-header{padding:6px 10px;border-bottom:1px solid var(--border);font-size:11px;font-weight:600;color:var(--muted);display:flex;justify-content:space-between;align-items:center;flex-shrink:0;}
 
@@ -57,6 +67,12 @@ body{background:var(--bg);color:var(--text);font-family:var(--font);font-size:12
 .trade-time{color:var(--muted);width:55px;font-size:10px;}
 .trade-price{flex:1;font-weight:600;font-size:11px;}
 .trade-size{width:65px;text-align:right;color:var(--muted);font-size:10px;}
+.trade-row.big-buy{background:rgba(239,83,80,0.15);border-left:2px solid var(--up);}
+.trade-row.big-sell{background:rgba(38,166,154,0.15);border-left:2px solid var(--down);}
+.trade-row.big-buy .trade-price,.trade-row.big-buy .trade-size{font-weight:700;}
+.trade-row.big-sell .trade-price,.trade-row.big-sell .trade-size{font-weight:700;}
+.ob-row.highlight{background:rgba(240,180,41,0.2);border-left:2px solid var(--accent2);}
+.ob-row.highlight .ob-price{color:var(--accent2) !important;font-size:12px;}
 
 /* CHART */
 .chart-container{flex:1;min-height:0;position:relative;}
@@ -108,19 +124,20 @@ body{background:var(--bg);color:var(--text);font-family:var(--font);font-size:12
 <!-- MAIN -->
 <div class="main">
 
-  <!-- LEFT: 호가창 -->
-  <div class="col-left">
-    <div class="panel orderbook" style="flex:1;">
-      <div class="panel-header">호가창 <span id="obSpreadPct" style="color:var(--accent2)"></span></div>
-      <div class="ob-list" id="askList"></div>
-      <div class="ob-spread" id="obSpread">-- 스프레드</div>
-      <div class="ob-list" id="bidList"></div>
+  <!-- LEFT: 체결 -->
+  <div class="col-left panel">
+    <div class="panel-header">실시간 체결 <span id="tradeCount" style="color:var(--muted)"></span></div>
+    <div style="display:flex;padding:3px 8px;border-bottom:1px solid var(--border);flex-shrink:0;">
+      <span style="color:var(--muted);width:42px;font-size:10px;">시간</span>
+      <span style="flex:1;font-size:10px;color:var(--muted);">가격</span>
+      <span style="width:70px;text-align:right;font-size:10px;color:var(--muted);">수량/금액</span>
     </div>
+    <div class="trades-list" id="tradesList"></div>
   </div>
 
   <!-- CENTER: 차트 -->
   <div class="col-center">
-    <div class="panel" style="flex:1;min-height:0;">
+    <div class="panel" style="flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden;">
       <div class="chart-toolbar">
         <span style="font-size:10px;color:var(--muted);margin-right:4px;">시간대</span>
         <button class="tf-btn" data-tf="1">1분</button>
@@ -135,13 +152,11 @@ body{background:var(--bg);color:var(--text);font-family:var(--font);font-size:12
         <button class="overlay-btn" id="btnIchimoku">일목</button>
         <button class="overlay-btn active" id="btnBollinger">볼린저</button>
       </div>
-      <div class="chart-container" id="chartContainer">
-        <div id="mainChart"></div>
+      <div id="chartContainer" style="flex:1;min-height:0;overflow:hidden;"></div>
+      <div id="indicatorPanel" class="indicator-panel hidden" style="height:120px;flex-shrink:0;border-top:1px solid var(--border);overflow:hidden;">
+        <div id="indicatorChart" style="width:100%;height:100%;"></div>
       </div>
-      <div class="indicator-panel hidden" id="indicatorPanel">
-        <div id="indicatorChart"></div>
-      </div>
-      <div class="indicator-checks">
+      <div class="indicator-checks" style="flex-shrink:0;padding:5px 10px;border-top:1px solid var(--border);display:flex;flex-wrap:wrap;gap:6px;background:var(--surface);">
         <span style="font-size:10px;color:var(--muted);margin-right:4px;">보조지표</span>
         <label class="ind-check active"><input type="checkbox" id="chkMACD" checked> MACD</label>
         <label class="ind-check"><input type="checkbox" id="chkRSI"> RSI</label>
@@ -152,15 +167,14 @@ body{background:var(--bg);color:var(--text);font-family:var(--font);font-size:12
     </div>
   </div>
 
-  <!-- RIGHT: 체결 -->
-  <div class="col-right panel">
-    <div class="panel-header">실시간 체결 <span id="tradeCount" style="color:var(--muted)"></span></div>
-    <div style="display:flex;padding:3px 8px;border-bottom:1px solid var(--border);">
-      <span style="color:var(--muted);width:55px;font-size:10px;">시간</span>
-      <span style="flex:1;font-size:10px;color:var(--muted);">가격</span>
-      <span style="width:65px;text-align:right;font-size:10px;color:var(--muted);">수량</span>
+  <!-- RIGHT: 호가창 -->
+  <div class="col-right">
+    <div class="panel orderbook" style="flex:1;">
+      <div class="panel-header">호가창 <span id="obSpreadPct" style="color:var(--accent2)"></span></div>
+      <div class="ob-list" id="askList"></div>
+      <div class="ob-spread" id="obSpread">-- 스프레드</div>
+      <div class="ob-list" id="bidList"></div>
     </div>
-    <div class="trades-list" id="tradesList"></div>
   </div>
 
 </div>
@@ -183,13 +197,14 @@ let indicatorChart, indicatorSeries = {};
 
 function initCharts() {
   const container = document.getElementById('chartContainer');
-  if (mainChart) { mainChart.remove(); mainChart = null; }
+  container.innerHTML = '';
+  if (mainChart) { try { mainChart.remove(); } catch(e){} mainChart = null; }
 
   mainChart = LightweightCharts.createChart(container, {
     layout: { background: { color: '#1c2128' }, textColor: '#e6edf3' },
     grid: { vertLines: { color: '#30363d' }, horzLines: { color: '#30363d' } },
     crosshair: { mode: LightweightCharts.CrosshairMode.Normal },
-    rightPriceScale: { borderColor: '#30363d' },
+    rightPriceScale: { borderColor: '#30363d', minimumWidth: 60 },
     timeScale: { borderColor: '#30363d', timeVisible: true, secondsVisible: false },
     width: container.clientWidth,
     height: container.clientHeight,
@@ -218,19 +233,34 @@ function initIndicatorChart() {
   indicatorChart = LightweightCharts.createChart(container, {
     layout: { background: { color: '#161b22' }, textColor: '#e6edf3' },
     grid: { vertLines: { color: '#30363d' }, horzLines: { color: '#30363d' } },
-    rightPriceScale: { borderColor: '#30363d' },
-    timeScale: { borderColor: '#30363d', timeVisible: true },
+    rightPriceScale: { borderColor: '#30363d', minWidth: 60 },
+    leftPriceScale: { visible: false },
+    timeScale: { 
+      borderColor: '#30363d', 
+      timeVisible: false,
+      visible: false,
+    },
     width: panel.clientWidth,
     height: panel.clientHeight - 2,
   });
 
-  // Sync timescales
+  // Sync timescales — prevent feedback loop
+  let syncing = false;
   mainChart.timeScale().subscribeVisibleLogicalRangeChange(range => {
-    if (range) indicatorChart.timeScale().setVisibleLogicalRange(range);
+    if (syncing || !range) return;
+    syncing = true;
+    indicatorChart.timeScale().setVisibleLogicalRange(range);
+    syncing = false;
   });
   indicatorChart.timeScale().subscribeVisibleLogicalRangeChange(range => {
-    if (range) mainChart.timeScale().setVisibleLogicalRange(range);
+    if (syncing || !range) return;
+    syncing = true;
+    mainChart.timeScale().setVisibleLogicalRange(range);
+    syncing = false;
   });
+
+  // Sync right price scale width so columns align
+  mainChart.priceScale('right').applyOptions({ minimumWidth: 60 });
 
   window.addEventListener('resize', () => {
     indicatorChart.applyOptions({ width: panel.clientWidth, height: panel.clientHeight - 2 });
@@ -499,21 +529,24 @@ function connectWS() {
 }
 
 // ─── RENDER ORDERBOOK ────────────────────────────────────
+let lastTradePrice = null;
 function renderOrderbook(d) {
   const units = d.orderbook_units || [];
   const asks = [...units].reverse();
   const bids = units;
   const maxSize = Math.max(...units.flatMap(u => [u.ask_size, u.bid_size]));
 
+  const isHighlight = (price) => lastTradePrice && price === lastTradePrice;
+
   const askHtml = asks.map(u => `
-    <div class="ob-row">
+    <div class="ob-row${isHighlight(u.ask_price) ? ' highlight' : ''}">
       <div class="ob-bar ask" style="width:${(u.ask_size/maxSize*100).toFixed(1)}%"></div>
       <div class="ob-price down">${u.ask_price.toLocaleString()}</div>
       <div class="ob-size">${u.ask_size.toFixed(3)}</div>
     </div>`).join('');
 
   const bidHtml = bids.map(u => `
-    <div class="ob-row">
+    <div class="ob-row${isHighlight(u.bid_price) ? ' highlight' : ''}">
       <div class="ob-bar bid" style="width:${(u.bid_size/maxSize*100).toFixed(1)}%"></div>
       <div class="ob-price up">${u.bid_price.toLocaleString()}</div>
       <div class="ob-size">${u.bid_size.toFixed(3)}</div>
@@ -532,16 +565,35 @@ function renderOrderbook(d) {
 
 // ─── RENDER TRADE ────────────────────────────────────────
 let tradeCount = 0;
+const BIG_TRADE_THRESHOLD = 5000000; // 500만원
 function renderTrade(d) {
   tradeCount++;
-  const isUp = d.ask_bid === 'BID';
+  const isBuy = d.ask_bid === 'BID';
   const time = d.trade_time ? d.trade_time.substring(0,5) : '--:--';
+  const tradeValue = d.trade_price * d.trade_volume;
+  const isBig = tradeValue >= BIG_TRADE_THRESHOLD;
+  
+  // Update last trade price for orderbook highlight
+  lastTradePrice = d.trade_price;
+
   const row = document.createElement('div');
-  row.className = 'trade-row';
+  let rowClass = 'trade-row';
+  if (isBig) rowClass += isBuy ? ' big-buy' : ' big-sell';
+  row.className = rowClass;
+
+  const valueStr = tradeValue >= 100000000 
+    ? `${(tradeValue/100000000).toFixed(1)}억` 
+    : tradeValue >= 10000 
+    ? `${(tradeValue/10000).toFixed(0)}만`
+    : tradeValue.toFixed(0);
+
   row.innerHTML = `
     <div class="trade-time">${time}</div>
-    <div class="trade-price ${isUp ? 'up' : 'down'}">${d.trade_price.toLocaleString()}</div>
-    <div class="trade-size">${d.trade_volume.toFixed(4)}</div>`;
+    <div class="trade-price ${isBuy ? 'up' : 'down'}">${d.trade_price.toLocaleString()}</div>
+    <div class="trade-size" style="display:flex;flex-direction:column;align-items:flex-end;">
+      <span>${d.trade_volume.toFixed(4)}</span>
+      ${isBig ? `<span style="font-size:9px;color:${isBuy ? 'var(--up)' : 'var(--down)'};font-weight:700;">${valueStr} 🔥</span>` : `<span style="font-size:9px;color:var(--muted);">${valueStr}</span>`}
+    </div>`;
 
   const list = document.getElementById('tradesList');
   list.insertBefore(row, list.firstChild);
@@ -619,7 +671,12 @@ async function init() {
   setInterval(loadTicker, 5000);
 }
 
-init();
+loadScript('https://unpkg.com/lightweight-charts@4.1.3/dist/lightweight-charts.standalone.production.js')
+  .then(() => init())
+  .catch(() => {
+    loadScript('https://cdnjs.cloudflare.com/ajax/libs/lightweight-charts/4.1.3/lightweight-charts.standalone.production.js')
+      .then(() => init());
+  });
 </script>
 </body>
 </html>
